@@ -10,10 +10,15 @@ cargo test --release
 cargo build --release
 cargo zigbuild --release --target x86_64-pc-windows-gnu
 python3 - <<'P'
-import json, pathlib, subprocess, tarfile, zipfile
+import hashlib, json, pathlib, subprocess, tarfile, tomllib, zipfile
 
 target = pathlib.Path("package")
 target.mkdir(exist_ok=True)
+for old in target.iterdir():
+    old.unlink()
+version = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["package"]["version"]
+tar_name = f"RightSaidDisplay-{version}-linux-x86_64.tar.gz"
+zip_name = f"RightSaidDisplay-{version}-windows-x64.zip"
 
 # License texts of everything that ends up in the binaries
 def crates(platform):
@@ -29,7 +34,7 @@ def crates(platform):
     return [p for p in meta["packages"] if p["id"] in used and p["source"]]
 
 def licenses(platform):
-    parts = ["RightDisplay itself: GPL-3.0-or-later, see LICENSE. It contains the following components.\n"]
+    parts = ["RightSaidDisplay itself: GPL-3.0-or-later, see LICENSE. It contains the following components.\n"]
     for p in sorted(crates(platform), key=lambda p: p["name"]):
         parts.append(f"{'=' * 78}\n{p['name']} {p['version']} - {p['license']}\n{p.get('repository') or ''}\n")
         root = pathlib.Path(p["manifest_path"]).parent
@@ -45,16 +50,20 @@ def lic(platform, name):
 
 linux = lic("x86_64-unknown-linux-gnu", "THIRD-PARTY-LICENSES-linux.txt")
 windows = lic("x86_64-pc-windows-gnu", "THIRD-PARTY-LICENSES-windows.txt")
-with tarfile.open(target / "RightDisplay-Linux.tar.gz", "w:gz") as t:
-    for f in ["target/release/rightdisplay", *sorted(pathlib.Path("linux").iterdir()), "README.md", "LICENSE"]:
-        t.add(f, "RightDisplay/" + pathlib.Path(f).name)
-    t.add(linux, "RightDisplay/THIRD-PARTY-LICENSES.txt")
-with zipfile.ZipFile(target / "RightDisplay-Windows.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    for f in ["target/x86_64-pc-windows-gnu/release/rightdisplay.exe", "windows/install.cmd",
+with tarfile.open(target / tar_name, "w:gz") as t:
+    for f in ["target/release/rightsaiddisplay", *sorted(pathlib.Path("linux").iterdir()), "README.md", "LICENSE"]:
+        t.add(f, "RightSaidDisplay/" + pathlib.Path(f).name)
+    t.add(linux, "RightSaidDisplay/THIRD-PARTY-LICENSES.txt")
+with zipfile.ZipFile(target / zip_name, "w", zipfile.ZIP_DEFLATED) as z:
+    for f in ["target/x86_64-pc-windows-gnu/release/rightsaiddisplay.exe", "windows/install.cmd",
               "windows/install.ps1", "README.md", "LICENSE"]:
-        z.write(f, "RightDisplay/" + pathlib.Path(f).name)
-    z.write("windows/module/README.md", "RightDisplay/PawnIO-modules/README.md")
-    z.write("windows/module/COPYING", "RightDisplay/PawnIO-modules/COPYING")
-    z.write(windows, "RightDisplay/THIRD-PARTY-LICENSES.txt")
+        z.write(f, "RightSaidDisplay/" + pathlib.Path(f).name)
+    z.write("windows/module/README.md", "RightSaidDisplay/PawnIO-modules/README.md")
+    z.write("windows/module/COPYING", "RightSaidDisplay/PawnIO-modules/COPYING")
+    z.write(windows, "RightSaidDisplay/THIRD-PARTY-LICENSES.txt")
+for f in (linux, windows):
+    f.unlink()
+sums = "".join(f"{hashlib.sha256((target / n).read_bytes()).hexdigest()}  {n}\n" for n in (tar_name, zip_name))
+(target / "SHA256SUMS.txt").write_text(sums)
 P
 ls -lh package

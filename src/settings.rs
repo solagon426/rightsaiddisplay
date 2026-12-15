@@ -520,6 +520,8 @@ pub struct Status {
     pub gpu_name: String,
     /// Not empty if CPU temperature or power cannot be read
     pub sensor_hint: String,
+    /// Other running programs that may drive the display as well
+    pub rivals: Vec<String>,
 }
 
 impl Status {
@@ -546,21 +548,27 @@ impl Status {
 
 /// For experiments without an installed service the directory can be redirected.
 fn override_dir() -> Option<PathBuf> {
-    std::env::var_os("RIGHTDISPLAY_DIR").map(PathBuf::from)
+    std::env::var_os("RIGHTSAIDDISPLAY_DIR").map(PathBuf::from)
 }
 
 #[cfg(windows)]
 fn program_data() -> PathBuf {
     let base = std::env::var_os("ProgramData").unwrap_or_else(|| "C:\\ProgramData".into());
-    PathBuf::from(base).join("RightDisplay")
+    PathBuf::from(base).join("RightSaidDisplay")
 }
 
 fn data_dir() -> PathBuf {
     #[cfg(windows)]
     let directory = program_data();
     #[cfg(not(windows))]
-    let directory = PathBuf::from("/var/lib/rightdisplay");
+    let directory = PathBuf::from("/var/lib/rightsaiddisplay");
     override_dir().unwrap_or(directory)
+}
+
+/// Guards against a second service on Linux (Windows uses a named mutex)
+#[cfg(not(windows))]
+pub fn lock_file() -> PathBuf {
+    status_file().with_file_name("service.lock")
 }
 
 /// Log of the service on Windows (Linux uses the journal)
@@ -577,7 +585,7 @@ fn status_file() -> PathBuf {
     #[cfg(windows)]
     let directory = program_data();
     #[cfg(not(windows))]
-    let directory = PathBuf::from("/run/rightdisplay");
+    let directory = PathBuf::from("/run/rightsaiddisplay");
     override_dir().unwrap_or(directory).join("status.json")
 }
 

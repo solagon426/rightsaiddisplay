@@ -85,7 +85,7 @@ impl Gpu {
         None
     }
 
-    /// Everything both sources find, for `rightdisplay sensors`
+    /// Everything both sources find, for `rightsaiddisplay sensors`
     pub fn report(&mut self) -> String {
         let mut out = String::from("AMD Display Library (atiadlxx.dll):\n");
         if let Err(e) = Adl::open(&mut out) {

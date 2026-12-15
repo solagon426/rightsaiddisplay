@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.4.0
+
+- Renamed to RightSaidDisplay. The installers remove earlier versions (RightDisplay, Kuehlerdisplay) and keep
+  the settings of RightDisplay.
+- Warns when another program drives the display as well, and a second service refuses to start.
+- Release packages carry the version in their name and come with SHA-256 checksums.
+
+## 0.3.0
+
+- AMD Radeon on Windows through the AMD Display Library, otherwise the Windows graphics kernel.
+- The settings window falls back to Direct3D or Vulkan when OpenGL is missing and reports errors visibly.
+- Service log on Windows; `rightsaiddisplay sensors` prints to the console and reports every graphics source.
+- Reset everything or a single zone to defaults.
+- Digits stay readable with every pattern; a hint with a fix when they are dark.
+- Windows installer: PawnIO without winget, unattended mode.
+
+## 0.2.0
+
+- Pages for memory, SSD, network, clock, text and a custom page; 24 effects in four zones; presets, profiles,
+  heat warning, night mode; brightness above the vendor maximum.
+
+## 0.1.0
+
+- First version: CPU and GPU readings, six effects, Linux and Windows.

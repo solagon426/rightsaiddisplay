@@ -30,6 +30,7 @@ fn german(text: &str) -> Option<&'static str> {
 
 #[rustfmt::skip]
 const TABLE: &[(&str, &str)] = &[
+    ("Another program drives the display as well, so it flickers. Please quit or uninstall it:", "Ein anderes Programm steuert das Display ebenfalls, darum flackert es. Bitte beenden oder deinstallieren:"),
     ("PawnIO is running, but this processor reports no temperature (virtual machine or unsupported model).", "PawnIO läuft, aber dieser Prozessor meldet keine Temperatur (virtuelle Maschine oder nicht unterstütztes Modell)."),
     ("The settings window cannot open.", "Das Einstellfenster lässt sich nicht öffnen."),
     ("No page is selected, so the digits stay dark.", "Keine Seite gewählt, darum bleiben die Zahlen dunkel."),

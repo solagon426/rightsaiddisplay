@@ -1,7 +1,7 @@
-# RightDisplay
+# RightSaidDisplay
 
-Drives the display of the **Thermalright Peerless Assassin 140 Digital** CPU cooler on Linux and Windows.
-A small replacement for the vendor software that needs neither HWiNFO nor .NET.
+Drives the segment display of the **Thermalright Peerless Assassin 140 Digital** CPU cooler on Linux and
+Windows. A small, free replacement for the vendor software (TRCC) that needs neither HWiNFO nor .NET.
 
 > Unofficial project, not affiliated with or endorsed by Thermalright. Use at your own risk.
 
@@ -9,73 +9,112 @@ A small replacement for the vendor software that needs neither HWiNFO nor .NET.
 
 ## Features
 
-- **Pages:** processor, graphics card, memory, SSD, network, clock and date, ticker text and a custom page
-  with freely assignable fields, alternating if you like
-- **Lighting:** 24 effects, for the whole display or separately for digits, top bar, double line and corner;
-  including meters, history and per-core load driven by live readings, and LEDs painted one by one
-- **Readings:** update interval from 0.25 to 10 s, smoothing, °C/°F
-- **Extras:** heat warning, night mode, presets and your own profiles
+- **Pages:** processor, graphics card, memory, SSD, network, clock and date, scrolling text and a custom page
+  with freely assignable fields, alternating with cut, fade or wipe
+- **Lighting:** 24 effects such as rainbow, comet, fire, aurora or plasma, for the whole display or separately
+  for digits, top bar, double line and corner; meters, history and per-core load driven by live readings;
+  paint every LED yourself
+- **Readings:** update interval from 0.25 to 10 seconds, smoothing, °C or °F
+- **Extras:** heat warning, night mode, 12 presets, your own profiles, reset to defaults
+- **Brightness** up to 250 % of the vendor maximum, with a cap on the total current
 - User interface in English and German, following the system language
 
-A service drives the display. The window only changes the settings and can be closed afterwards.
+A small service drives the display. The settings window only changes the settings and can be closed afterwards.
 
 ## Supported hardware
 
-USB ID `0416:8001` with model byte 80 (141 LEDs). Other Thermalright coolers share the USB ID but have
-different LED chains; they are detected and rejected.
+Only the **Peerless Assassin 140 Digital**: USB ID `0416:8001` ("Nuvoton HID Transfer") with model byte 80
+and 141 LEDs. Other Thermalright "Digital" coolers share the USB ID but have different LED layouts; the program
+detects and rejects them.
 
 | | Linux | Windows |
 |---|---|---|
-| Status | tested on real hardware | tested in a Windows 11 VM with the real display; sensors of real hardware still to be confirmed |
-| CPU temperature and power | k10temp / coretemp, RAPL | via [PawnIO](https://pawnio.eu) |
+| Tested on | Ubuntu 26.04 (Ryzen 9 5950X, RTX 3050) | Windows 11 desktop and virtual machine |
+| CPU temperature and power | k10temp / coretemp, RAPL | through the [PawnIO](https://pawnio.eu) driver |
 | NVIDIA | NVML | NVML |
-| AMD Radeon | amdgpu (untested) | AMD Display Library, otherwise the Windows graphics kernel (untested) |
+| AMD Radeon | amdgpu | AMD Display Library |
 | Other graphics cards | – | Windows graphics kernel: temperature, clock, load (no power) |
 
-## Linux
+## Installation
 
-Needs a Rust toolchain and systemd.
+Download the package for your system from [Releases](../../releases). The checksums are in `SHA256SUMS.txt`.
 
-    cargo build --release
-    linux/install.sh                # also updates an existing installation
-    linux/install.sh --uninstall
+### Linux
 
-Runs as `rightdisplay.service`. Log: `journalctl -u rightdisplay`.
-Print all readings and graphics sources once: `sudo rightdisplay sensors`.
+Needs systemd and an x86-64 system.
 
-## Windows
+    tar xf RightSaidDisplay-*-linux-x86_64.tar.gz
+    RightSaidDisplay/install.sh               # asks for sudo; run it again to update
+    RightSaidDisplay/install.sh --uninstall
 
-`./package.sh` cross-compiles on Linux and creates `package/RightDisplay-Windows.zip`. Unpack it, double-click
-`install.cmd`, then quit the vendor software and remove it from autostart. Uninstall: `install.cmd uninstall`.
+The settings window is in the application menu. The service runs as `rightsaiddisplay.service`
+(`journalctl -u rightsaiddisplay`).
 
-For an unattended installation run `install.ps1 -PawnIO yes` (or `no`) in an elevated PowerShell.
-The service writes its log to `%ProgramData%\RightDisplay\service.log`. `rightdisplay sensors` in a terminal
-prints every reading and what each graphics source finds.
+### Windows
 
-Windows only exposes CPU temperature and power through a kernel driver. RightDisplay uses PawnIO (signed,
-open source) and the installer offers to install it. Without it those two readings show `--`.
+1. Unpack the zip and double-click `install.cmd`. It asks for administrator rights once.
+2. The installer offers the PawnIO driver, which Windows needs to report CPU temperature and power.
+   Without it those two readings show `--`.
+3. Quit the vendor software (TRCC) and remove it from autostart, otherwise both fight over the display and
+   it flickers. RightSaidDisplay warns you if it finds it running.
+
+The settings window is in the start menu. To remove everything run `install.cmd uninstall`; PawnIO stays because
+other programs may use it. For an unattended installation run `install.ps1 -PawnIO yes` (or `no`) in an
+elevated PowerShell.
+
+**Warnings you may see:** the program is not code-signed, so SmartScreen may ask "Windows protected your PC";
+choose *More info*, then *Run anyway*. Some virus scanners are suspicious of programs that talk to a kernel
+driver such as PawnIO.
+
+Updating removes earlier versions that ran under the names *RightDisplay* or *Kuehlerdisplay* and keeps the
+settings of RightDisplay.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| The display flickers | Another program drives it as well, usually the vendor software. The window names it. |
+| The digits stay dark | The window explains why (no page selected, lighting off, brightness 0) and offers a fix. |
+| No CPU temperature on Windows | Install PawnIO. Virtual machines never report it. |
+| The window does not open | Start it with `rightsaiddisplay --renderer wgpu` (for machines without OpenGL). |
+| Anything else | Run `rightsaiddisplay sensors` in a terminal; it prints every reading and graphics source. The service log is in `%ProgramData%\RightSaidDisplay\service.log` or the systemd journal. |
 
 ## Brightness
 
 100 % equals the maximum of the vendor software (40 % duty per LED). Up to 250 % is possible, but above 100 %
 the sum of all LEDs is capped (`SUM_LIMIT` in `src/usb.rs`), because the display only announces 100 mA on USB.
+Saturated colors therefore get much brighter, white hardly at all.
 
-## Source overview
+## Building
+
+Needs Rust 1.95 or later.
+
+    cargo test
+    cargo build --release
+    linux/install.sh
+
+`./package.sh` builds both packages on Linux; the Windows part is cross-compiled with
+[cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) and zig.
 
 | File | Content |
 |---|---|
 | `src/display.rs` | LED chain, digits, effects (shared by service and preview) |
 | `src/usb.rs` | USB protocol |
-| `src/sensors*.rs` | Readings per operating system |
-| `src/gpu_windows.rs` | Graphics cards without NVML on Windows |
-| `src/log.rs` | Service log |
+| `src/sensors*.rs`, `src/gpu_windows.rs` | Readings per operating system |
 | `src/service.rs` | Service loop |
 | `src/window.rs` | Settings window |
 | `src/presets.rs` | Ready-made moods |
+| `src/rivals.rs` | Detects other programs driving the display |
 | `src/lang.rs` | German translation |
 
-Settings and profiles live in `/var/lib/rightdisplay` or `%ProgramData%\RightDisplay`.
-Set `RIGHTDISPLAY_DIR` to use another directory for experiments.
+Settings and profiles live in `/var/lib/rightsaiddisplay` or `%ProgramData%\RightSaidDisplay`. Set
+`RIGHTSAIDDISPLAY_DIR` to use another directory for experiments.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Please include the output of `rightsaiddisplay sensors` and the
+service log. Support for other coolers needs someone who owns one and maps its LED chain; the protocol is the
+same.
 
 ## Credits and license
 
@@ -83,6 +122,8 @@ Set `RIGHTDISPLAY_DIR` to use another directory for experiments.
 
 - The USB protocol and the LED order come from
   [Lexonight1/thermalright-trcc-linux](https://github.com/Lexonight1/thermalright-trcc-linux) (GPL-3.0-or-later).
+- Reading AMD graphics cards on Windows follows
+  [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0).
 - `windows/module` contains signed modules from
   [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) (LGPL-2.1-or-later).
 

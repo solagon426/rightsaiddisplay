@@ -9,6 +9,7 @@ mod window;
 mod clock;
 mod usb;
 mod presets;
+mod rivals;
 mod sensors;
 
 /// A GUI program on Windows has no console; borrow the one it was started from.
@@ -26,7 +27,7 @@ fn fail(error: &str) -> ! {
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-        unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("RightDisplay").as_ptr(), MB_OK | MB_ICONERROR) };
+        unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("RightSaidDisplay").as_ptr(), MB_OK | MB_ICONERROR) };
     }
     std::process::exit(1);
 }
@@ -44,13 +45,13 @@ fn main() {
             f.gpu();
             f.misc();
             std::thread::sleep(std::time::Duration::from_secs(1));
-            println!("RightDisplay {}", env!("CARGO_PKG_VERSION"));
+            println!("RightSaidDisplay {}", env!("CARGO_PKG_VERSION"));
             println!("CPU: {:?}", f.cpu());
             println!("GPU: {:?}  {}", f.gpu(), f.gpu_source());
             println!("{:?}\nCores: {:.0?}\n", f.misc(), f.cores());
             println!("{}", f.gpu_report());
         }
-        Some("--version") => println!("RightDisplay {}", env!("CARGO_PKG_VERSION")),
+        Some("--version") => println!("RightSaidDisplay {}", env!("CARGO_PKG_VERSION")),
         None | Some("--renderer") => {
             let wgpu = std::env::args().nth(2).as_deref() == Some("wgpu");
             match window::open(wgpu) {
@@ -70,7 +71,7 @@ fn main() {
             }
         }
         Some(_) => println!(
-            "Usage:\n  rightdisplay           settings window (--renderer wgpu without OpenGL)\n  rightdisplay service   drive the display\n  rightdisplay sensors   print all readings and graphics sources once"
+            "Usage:\n  rightsaiddisplay           settings window (--renderer wgpu without OpenGL)\n  rightsaiddisplay service   drive the display\n  rightsaiddisplay sensors   print all readings and graphics sources once"
         ),
     }
 }

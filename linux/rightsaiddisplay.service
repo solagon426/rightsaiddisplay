@@ -2,10 +2,10 @@
 Description=Display of the Thermalright Peerless Assassin 140 Digital
 
 [Service]
-ExecStart=/usr/local/bin/rightdisplay service
+ExecStart=/usr/local/bin/rightsaiddisplay service
 Restart=on-failure
 RestartSec=5
-RuntimeDirectory=rightdisplay
+RuntimeDirectory=rightsaiddisplay
 Nice=5
 
 # root only because the CPU energy counter and the USB device belong to root;

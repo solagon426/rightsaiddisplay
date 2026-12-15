@@ -182,7 +182,7 @@ impl Sensors {
         if w.temperature.is_none() { self.cpu.hint().into() } else { String::new() }
     }
 
-    /// Everything every graphics source finds, for `rightdisplay sensors`
+    /// Everything every graphics source finds, for `rightsaiddisplay sensors`
     pub fn gpu_report(&mut self) -> String {
         let nvml = match self.nvml.as_ref().map(|n| n.device_count()) {
             Some(Ok(n)) => format!("{n} card(s)"),

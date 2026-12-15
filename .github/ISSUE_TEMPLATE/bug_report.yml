@@ -1,0 +1,28 @@
+name: Bug report
+description: Something does not work as expected
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Version, operating system, CPU and graphics card
+      placeholder: "0.4.0, Windows 11, Ryzen 7 7800X3D, Radeon RX 9060 XT"
+    validations:
+      required: true
+  - type: textarea
+    id: sensors
+    attributes:
+      label: Output of `rightsaiddisplay sensors`
+      description: 'Linux: `sudo rightsaiddisplay sensors`. Windows: `"C:\Program Files\RightSaidDisplay\rightsaiddisplay.exe" sensors` in a command prompt.'
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Service log
+      description: 'Linux: `journalctl -u rightsaiddisplay -n 50`. Windows: `C:\ProgramData\RightSaidDisplay\service.log`.'
+      render: text

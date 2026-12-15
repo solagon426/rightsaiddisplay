@@ -32,14 +32,14 @@ pub fn open(wgpu: bool) -> Result<(), String> {
     let options = eframe::NativeOptions {
         renderer: if wgpu { eframe::Renderer::Wgpu } else { eframe::Renderer::Glow },
         viewport: egui::ViewportBuilder::default()
-            .with_title("RightDisplay")
-            .with_app_id("rightdisplay")
+            .with_title("RightSaidDisplay")
+            .with_app_id("rightsaiddisplay")
             .with_drag_and_drop(false)
             .with_inner_size([1060.0, 720.0])
             .with_min_inner_size([960.0, 600.0]),
         ..Default::default()
     };
-    eframe::run_native("RightDisplay", options, Box::new(|cc| Ok(Box::new(Window::new(&cc.egui_ctx)))))
+    eframe::run_native("RightSaidDisplay", options, Box::new(|cc| Ok(Box::new(Window::new(&cc.egui_ctx)))))
         .map_err(|e| e.to_string())
 }
 
@@ -229,6 +229,10 @@ impl Window {
             ui.add(egui::Label::new(RichText::new(t).color(WARNING)).wrap());
         };
         if let Some(s) = self.status.as_ref().filter(|_| self.service_running()) {
+            if !s.rivals.is_empty() {
+                let text = format!("{} {}", tr("Another program drives the display as well, so it flickers. Please quit or uninstall it:"), s.rivals.join(", "));
+                warn(ui, &text);
+            }
             if !s.sensor_hint.is_empty() {
                 warn(ui, tr(&s.sensor_hint));
             }

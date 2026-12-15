@@ -16,7 +16,11 @@ const SEARCH_PERIOD: Duration = Duration::from_secs(3);
 
 pub fn run() {
     crate::log::catch_panics();
-    note(&format!("RightDisplay {} started", env!("CARGO_PKG_VERSION")));
+    let Some(_only) = crate::rivals::OnlyInstance::claim() else {
+        note("Another RightSaidDisplay service is already running, this one stops.");
+        return;
+    };
+    note(&format!("RightSaidDisplay {} started", env!("CARGO_PKG_VERSION")));
     let stop = Arc::new(AtomicBool::new(false));
     let e2 = stop.clone();
     if let Err(e) = ctrlc::set_handler(move || e2.store(true, Ordering::SeqCst)) {
@@ -37,6 +41,7 @@ pub fn run() {
     let mut last_frame: Option<(Vec<display::Color>, u16, bool)> = None;
     let mut last_sent = Instant::now();
     let mut gpu_source = None;
+    let mut next_rival_check = Instant::now();
     let mut sensor_hint = None;
 
     while !stop.load(Ordering::SeqCst) {
@@ -106,6 +111,14 @@ pub fn run() {
                 }
                 sensor_hint = Some(status.sensor_hint.clone());
             }
+            if start >= next_rival_check {
+                next_rival_check = start + Duration::from_secs(10);
+                let rivals = crate::rivals::find();
+                if rivals != status.rivals && !rivals.is_empty() {
+                    note(&format!("Also driving the display, it will flicker: {}", rivals.join(", ")));
+                }
+                status.rivals = rivals;
+            }
             status.connected = cooler.is_some();
             status.time = now();
             status.write();
@@ -139,5 +152,5 @@ pub fn run() {
     if let Some(mut k) = cooler {
         let _ = k.show(&vec![[0; 3]; display::COUNT], 0, false);
     }
-    note("RightDisplay stopped");
+    note("RightSaidDisplay stopped");
 }

@@ -1,4 +1,4 @@
-﻿# Installs, updates or removes RightDisplay on Windows.
+﻿# Installs, updates or removes RightSaidDisplay on Windows.
 param(
     [ValidateSet("install", "uninstall")][string]$Action = "install",
     # Without asking: "yes" installs the PawnIO driver if it is missing, "no" leaves it out
@@ -12,28 +12,60 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     exit
 }
 
-$programDir = Join-Path $env:ProgramFiles "RightDisplay"
-$dataDir = Join-Path $env:ProgramData "RightDisplay"
-$link = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\RightDisplay.lnk"
-$task = "RightDisplay"
-$exe = Join-Path $programDir "rightdisplay.exe"
+$programDir = Join-Path $env:ProgramFiles "RightSaidDisplay"
+$dataDir = Join-Path $env:ProgramData "RightSaidDisplay"
+$link = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\RightSaidDisplay.lnk"
+$task = "RightSaidDisplay"
+$exe = Join-Path $programDir "rightsaiddisplay.exe"
 
 # Stop the running service and an open window, otherwise the file is locked
 Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
-Get-Process rightdisplay -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
+Get-Process rightsaiddisplay -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
 Start-Sleep -Milliseconds 500
+
+# Earlier versions ran under other names and would fight over the display
+$earlier = @(
+    @{ Name = "RightDisplay"; Process = "rightdisplay"; Link = "RightDisplay.lnk"; KeepSettings = $true },
+    @{ Name = "Kuehlerdisplay"; Process = "kuehlerdisplay"; Link = "Kühlerdisplay.lnk"; KeepSettings = $false }
+)
+foreach ($o in $earlier) {
+    $oldProgram = Join-Path $env:ProgramFiles $o.Name
+    $oldData = Join-Path $env:ProgramData $o.Name
+    $oldLink = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\$($o.Link)"
+    $oldTask = Get-ScheduledTask -TaskName $o.Name -ErrorAction SilentlyContinue
+    if (-not $oldTask -and -not (Test-Path -LiteralPath $oldProgram)) { continue }
+    if ($oldTask) {
+        Stop-ScheduledTask -TaskName $o.Name -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $o.Name -Confirm:$false
+    }
+    Get-Process $o.Process -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Milliseconds 500
+    # RightDisplay used the same settings format, so keep them
+    if ($Action -eq "install" -and $o.KeepSettings) {
+        New-Item -ItemType Directory -Force $dataDir | Out-Null
+        foreach ($f in "settings.json", "profiles.json") {
+            $from = Join-Path $oldData $f
+            $to = Join-Path $dataDir $f
+            if ((Test-Path -LiteralPath $from) -and -not (Test-Path -LiteralPath $to)) { Copy-Item -LiteralPath $from $to }
+        }
+    }
+    foreach ($target in $oldLink, $oldProgram, $oldData) {
+        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+    }
+    Write-Host "Removed the earlier version $($o.Name)."
+}
 
 if ($Action -eq "uninstall") {
     Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
     foreach ($target in $link, $programDir, $dataDir) {
         if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
     }
-    Write-Host "RightDisplay has been removed. PawnIO stays because other programs may use it."
+    Write-Host "RightSaidDisplay has been removed. PawnIO stays because other programs may use it."
     exit
 }
 
 New-Item -ItemType Directory -Force $programDir, $dataDir | Out-Null
-Copy-Item (Join-Path $PSScriptRoot "rightdisplay.exe") $exe -Force
+Copy-Item (Join-Path $PSScriptRoot "rightsaiddisplay.exe") $exe -Force
 # The window runs without admin rights and must be able to save here (S-1-5-32-545 = Users)
 icacls $dataDir /grant "*S-1-5-32-545:(OI)(CI)M" | Out-Null
 
@@ -88,6 +120,6 @@ if (-not (Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\P
 
 Start-ScheduledTask -TaskName $task
 Write-Host ""
-Write-Host "Done. You find the settings in the start menu: RightDisplay."
+Write-Host "Done. You find the settings in the start menu: RightSaidDisplay."
 Write-Host "Log of the service: $(Join-Path $dataDir 'service.log')"
 Write-Host "Please quit the Thermalright software (TRCC), otherwise both will fight over the display."
