@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RightDisplay
+Comment=Configure display and lighting of the CPU cooler
+Comment[de]=Anzeige und Beleuchtung des CPU-Kühlers einstellen
+Keywords=cooler;thermalright;rgb;temperature;Kühler;
+Exec=/usr/local/bin/rightdisplay
+Icon=rightdisplay
+Categories=Settings;HardwareSettings;
+StartupWMClass=rightdisplay

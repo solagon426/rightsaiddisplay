@@ -1,0 +1,32 @@
+[Unit]
+Description=Display of the Thermalright Peerless Assassin 140 Digital
+
+[Service]
+ExecStart=/usr/local/bin/rightdisplay service
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=rightdisplay
+Nice=5
+
+# root only because the CPU energy counter and the USB device belong to root;
+# everything else is taken away from the service.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Counts network traffic, never uses the network
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+DeviceAllow=char-nvidia rw
+DeviceAllow=char-nvidiactl rw
+
+[Install]
+WantedBy=multi-user.target
