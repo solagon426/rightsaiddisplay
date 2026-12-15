@@ -7,8 +7,8 @@ use eframe::egui::{
 
 use crate::display::{self, WIDTH, Color, HEIGHT, Layout, Animation, Part};
 use crate::settings::{
-    Effect, Settings, Profile, Direction, Page, Status, Transition, Metric, DIGITS, ZONES, now, read_profiles,
-    save_profiles,
+    Effect, Settings, Profile, Direction, Page, Status, Transition, Metric, Zone, DIGITS, ZONES, now,
+    read_profiles, save_profiles,
 };
 use crate::lang::tr;
 use crate::presets;
@@ -26,8 +26,11 @@ const SWATCHES: [Color; 8] = [
     [0, 220, 255], [0, 60, 255], [220, 0, 255], [255, 255, 255],
 ];
 
-pub fn open() -> Result<(), String> {
+/// `wgpu` draws through Direct3D 12 or Vulkan instead of OpenGL, for machines whose
+/// OpenGL is missing or too old (virtual machines, remote desktop, broken drivers).
+pub fn open(wgpu: bool) -> Result<(), String> {
     let options = eframe::NativeOptions {
+        renderer: if wgpu { eframe::Renderer::Wgpu } else { eframe::Renderer::Glow },
         viewport: egui::ViewportBuilder::default()
             .with_title("RightDisplay")
             .with_app_id("rightdisplay")
@@ -60,6 +63,7 @@ struct Window {
     zone: usize,
     profile: Result<Profile, String>,
     profile_name: String,
+    confirm_reset: bool,
 }
 
 impl Window {
@@ -96,6 +100,7 @@ impl Window {
             zone: DIGITS,
             profile: read_profiles(),
             profile_name: String::new(),
+            confirm_reset: false,
         }
     }
 
@@ -227,12 +232,41 @@ impl Window {
             if !s.sensor_hint.is_empty() {
                 warn(ui, tr(&s.sensor_hint));
             }
-            if self.e.needs_gpu() && s.gpu.temperature.is_none() {
+            if self.e.needs_gpu() && s.gpu.temperature.is_none() && s.gpu.load.is_none() {
                 warn(ui, tr("No readings from the graphics card."));
+            } else if self.e.needs_gpu() && !s.gpu_name.is_empty() {
+                ui.label(RichText::new(&s.gpu_name).color(MUTED));
             }
         }
         if let Some(f) = &self.error {
             warn(ui, &format!("Settings: {f}"));
+        }
+    }
+
+    /// Explains why the digits stay dark, with a button that fixes it
+    fn dark_digits(&mut self, ui: &mut Ui) {
+        if !self.e.on {
+            return;
+        }
+        type Fix = fn(&mut Settings);
+        let (text, button, fix): (&str, &str, Fix) = if self.e.pages.is_empty() {
+            ("No page is selected, so the digits stay dark.", "Show processor", |e| e.pages = vec![Page::Cpu])
+        } else if self.e.zone(DIGITS).effect == Effect::Off {
+            ("The lighting of the digits is set to Off.", "Solid color", |e| e.zones[DIGITS].effect = Effect::Solid)
+        } else if self.e.zone(DIGITS).brightness == 0 {
+            ("The brightness of the digits is at 0 %.", "Set to 100 %", |e| e.zones[DIGITS].brightness = 100)
+        } else if display::brightness(&self.e) == 0 {
+            ("The brightness is at 0 %.", "Set to 65 %", |e| {
+                e.brightness = e.brightness.max(65);
+                e.night_brightness = e.night_brightness.max(65);
+            })
+        } else {
+            return;
+        };
+        ui.add_space(4.0);
+        ui.add(egui::Label::new(RichText::new(tr(text)).color(WARNING)).wrap());
+        if ui.button(tr(button)).clicked() {
+            fix(&mut self.e);
         }
     }
 
@@ -329,6 +363,9 @@ impl Window {
                     ui.label(RichText::new(tr("First color: CPU, second color: GPU")).color(MUTED));
                 }
                 _ => {}
+            }
+            if ui.button(tr("Reset this zone")).clicked() {
+                self.e.zones[k] = Zone::default();
             }
         });
 
@@ -529,6 +566,25 @@ impl Window {
                 self.error = save_profiles(profile).err();
             }
         });
+        card(ui, tr("Defaults"), |ui| {
+            if !self.confirm_reset {
+                if ui.button(tr("Reset everything to defaults")).clicked() {
+                    self.confirm_reset = true;
+                }
+                return;
+            }
+            ui.label(tr("All settings go back to how they were after installation. Your profiles stay."));
+            ui.horizontal(|ui| {
+                if ui.button(tr("Reset")).clicked() {
+                    self.e = Settings::default();
+                    self.zone = DIGITS;
+                    self.confirm_reset = false;
+                }
+                if ui.button(tr("Cancel")).clicked() {
+                    self.confirm_reset = false;
+                }
+            });
+        });
     }
 }
 
@@ -681,6 +737,7 @@ impl eframe::App for Window {
                 }
                 ui.add_space(6.0);
                 self.status_line(ui);
+                self.dark_digits(ui);
             });
             ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
                 ui.horizontal(|ui| {

@@ -30,6 +30,23 @@ fn german(text: &str) -> Option<&'static str> {
 
 #[rustfmt::skip]
 const TABLE: &[(&str, &str)] = &[
+    ("PawnIO is running, but this processor reports no temperature (virtual machine or unsupported model).", "PawnIO läuft, aber dieser Prozessor meldet keine Temperatur (virtuelle Maschine oder nicht unterstütztes Modell)."),
+    ("The settings window cannot open.", "Das Einstellfenster lässt sich nicht öffnen."),
+    ("No page is selected, so the digits stay dark.", "Keine Seite gewählt, darum bleiben die Zahlen dunkel."),
+    ("Show processor", "Prozessor anzeigen"),
+    ("The lighting of the digits is set to Off.", "Das Licht der Zahlen steht auf „Aus“."),
+    ("Solid color", "Einfarbig"),
+    ("The brightness of the digits is at 0 %.", "Die Helligkeit der Zahlen steht auf 0 %."),
+    ("Set to 100 %", "Auf 100 % stellen"),
+    ("The brightness is at 0 %.", "Die Helligkeit steht auf 0 %."),
+    ("Set to 65 %", "Auf 65 % stellen"),
+    ("Reset this zone", "Diesen Bereich zurücksetzen"),
+    ("Defaults", "Standard"),
+    ("Reset everything to defaults", "Alles auf Standard zurücksetzen"),
+    ("All settings go back to how they were after installation. Your profiles stay.", "Alle Einstellungen werden wie nach der Installation. Deine Profile bleiben erhalten."),
+    ("Reset", "Zurücksetzen"),
+    ("Cancel", "Abbrechen"),
+    ("No graphics card readings", "Keine Werte von der Grafikkarte"),
     ("Brighter than the original software. The total current stays limited, so this mostly affects saturated colors and hardly white.", "Heller als mit der Originalsoftware. Der Gesamtstrom bleibt begrenzt, darum wirkt das vor allem bei kräftigen Farben, bei Weiß kaum."),
     ("0 = show every reading at once, higher = calmer", "0 = jede Messung sofort zeigen, höher = träger"),
     (":00", " Uhr"),

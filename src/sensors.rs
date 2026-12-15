@@ -17,6 +17,18 @@ pub struct Readings {
     pub load: Option<f32>,
 }
 
+/// What a graphics card source delivers besides the four main readings
+pub struct GpuReading {
+    pub readings: Readings,
+    pub name: String,
+    /// Percent of the graphics memory in use
+    pub memory: Option<f32>,
+    /// Percent
+    pub fan: Option<f32>,
+    /// Where the readings come from, for log and diagnostics
+    pub source: &'static str,
+}
+
 /// Readings beyond the processor and graphics pages
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -104,7 +116,10 @@ pub struct Sensors {
     cpu: system::Cpu,
     nvml: Option<Nvml>,
     nvml_attempt: Option<Instant>,
+    nvml_error: String,
+    other: system::Gpu,
     gpu_name: String,
+    gpu_source: &'static str,
     gpu_memory: Option<f32>,
     gpu_fan: Option<f32>,
 }
@@ -115,7 +130,10 @@ impl Sensors {
             cpu: system::Cpu::new(),
             nvml: None,
             nvml_attempt: None,
+            nvml_error: String::new(),
+            other: system::Gpu::new(),
             gpu_name: String::new(),
+            gpu_source: "",
             gpu_memory: None,
             gpu_fan: None,
         }
@@ -135,16 +153,43 @@ impl Sensors {
     }
 
     pub fn gpu(&mut self) -> Readings {
-        (self.gpu_memory, self.gpu_fan) = (None, None);
-        self.nvidia().or_else(|| self.other_gpu()).unwrap_or_default()
+        if let Some(w) = self.nvidia() {
+            self.gpu_source = "NVML";
+            return w;
+        }
+        match self.other.read() {
+            Some(g) => {
+                (self.gpu_name, self.gpu_source, self.gpu_memory, self.gpu_fan) = (g.name, g.source, g.memory, g.fan);
+                g.readings
+            }
+            None => {
+                (self.gpu_name, self.gpu_source, self.gpu_memory, self.gpu_fan) = (String::new(), "", None, None);
+                Readings::default()
+            }
+        }
     }
 
     pub fn gpu_name(&self) -> String {
         self.gpu_name.clone()
     }
 
+    /// Short description of the graphics source, empty if there is none
+    pub fn gpu_source(&self) -> String {
+        if self.gpu_source.is_empty() { String::new() } else { format!("{} via {}", self.gpu_name, self.gpu_source) }
+    }
+
     pub fn hint(&self, w: &Readings) -> String {
-        if w.temperature.is_none() { system::SENSOR_HINT.into() } else { String::new() }
+        if w.temperature.is_none() { self.cpu.hint().into() } else { String::new() }
+    }
+
+    /// Everything every graphics source finds, for `rightdisplay sensors`
+    pub fn gpu_report(&mut self) -> String {
+        let nvml = match self.nvml.as_ref().map(|n| n.device_count()) {
+            Some(Ok(n)) => format!("{n} card(s)"),
+            Some(Err(e)) => e.to_string(),
+            None => format!("not usable: {}", self.nvml_error),
+        };
+        format!("NVIDIA (NVML): {nvml}\n{}", self.other.report())
     }
 
     fn nvidia(&mut self) -> Option<Readings> {
@@ -153,7 +198,10 @@ impl Sensors {
             && self.nvml_attempt.is_none_or(|v| v.elapsed() > Duration::from_secs(30))
         {
             self.nvml_attempt = Some(Instant::now());
-            self.nvml = Nvml::builder().lib_path(system::NVML.as_ref()).init().ok();
+            match Nvml::builder().lib_path(system::NVML.as_ref()).init() {
+                Ok(n) => self.nvml = Some(n),
+                Err(e) => self.nvml_error = e.to_string(),
+            }
         }
         let readings = self.nvml.as_ref().and_then(|n| {
             let g = n.device_by_index(0).ok()?;
@@ -175,16 +223,12 @@ impl Sensors {
                 Some(w)
             }
             None => {
-                self.nvml = None; // e.g. log on again after a driver change
+                if self.nvml.take().is_some() {
+                    self.nvml_error = "NVML stopped delivering readings".into();
+                }
                 None
             }
         }
-    }
-
-    fn other_gpu(&mut self) -> Option<Readings> {
-        let w = system::amd_gpu();
-        self.gpu_name = if w.is_some() { "AMD Radeon".into() } else { String::new() };
-        w
     }
 }
 

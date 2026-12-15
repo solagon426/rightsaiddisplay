@@ -26,10 +26,11 @@ different LED chains; they are detected and rejected.
 
 | | Linux | Windows |
 |---|---|---|
-| Status | tested on real hardware | **started under Wine only, not yet tested with the cooler** |
+| Status | tested on real hardware | tested in a Windows 11 VM with the real display; sensors of real hardware still to be confirmed |
 | CPU temperature and power | k10temp / coretemp, RAPL | via [PawnIO](https://pawnio.eu) |
-| NVIDIA | yes | yes |
-| AMD Radeon | yes (untested) | no |
+| NVIDIA | NVML | NVML |
+| AMD Radeon | amdgpu (untested) | AMD Display Library, otherwise the Windows graphics kernel (untested) |
+| Other graphics cards | – | Windows graphics kernel: temperature, clock, load (no power) |
 
 ## Linux
 
@@ -40,12 +41,16 @@ Needs a Rust toolchain and systemd.
     linux/install.sh --uninstall
 
 Runs as `rightdisplay.service`. Log: `journalctl -u rightdisplay`.
-Print all readings once: `sudo rightdisplay sensors`.
+Print all readings and graphics sources once: `sudo rightdisplay sensors`.
 
 ## Windows
 
 `./package.sh` cross-compiles on Linux and creates `package/RightDisplay-Windows.zip`. Unpack it, double-click
 `install.cmd`, then quit the vendor software and remove it from autostart. Uninstall: `install.cmd uninstall`.
+
+For an unattended installation run `install.ps1 -PawnIO yes` (or `no`) in an elevated PowerShell.
+The service writes its log to `%ProgramData%\RightDisplay\service.log`. `rightdisplay sensors` in a terminal
+prints every reading and what each graphics source finds.
 
 Windows only exposes CPU temperature and power through a kernel driver. RightDisplay uses PawnIO (signed,
 open source) and the installer offers to install it. Without it those two readings show `--`.
@@ -62,6 +67,8 @@ the sum of all LEDs is capped (`SUM_LIMIT` in `src/usb.rs`), because the display
 | `src/display.rs` | LED chain, digits, effects (shared by service and preview) |
 | `src/usb.rs` | USB protocol |
 | `src/sensors*.rs` | Readings per operating system |
+| `src/gpu_windows.rs` | Graphics cards without NVML on Windows |
+| `src/log.rs` | Service log |
 | `src/service.rs` | Service loop |
 | `src/window.rs` | Settings window |
 | `src/presets.rs` | Ready-made moods |

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::display;
+use crate::log::note;
 use crate::settings::{Settings, Status, Metric, settings_file, now};
 use crate::usb::Cooler;
 use crate::sensors::Sensors;
@@ -14,10 +15,12 @@ const IDLE_PERIOD: Duration = Duration::from_millis(200);
 const SEARCH_PERIOD: Duration = Duration::from_secs(3);
 
 pub fn run() {
+    crate::log::catch_panics();
+    note(&format!("RightDisplay {} started", env!("CARGO_PKG_VERSION")));
     let stop = Arc::new(AtomicBool::new(false));
     let e2 = stop.clone();
     if let Err(e) = ctrlc::set_handler(move || e2.store(true, Ordering::SeqCst)) {
-        eprintln!("Cannot catch the termination signal: {e}");
+        note(&format!("Cannot catch the termination signal: {e}"));
     }
 
     let layout = display::Layout::new();
@@ -33,6 +36,8 @@ pub fn run() {
     let mut next_search = Instant::now();
     let mut last_frame: Option<(Vec<display::Color>, u16, bool)> = None;
     let mut last_sent = Instant::now();
+    let mut gpu_source = None;
+    let mut sensor_hint = None;
 
     while !stop.load(Ordering::SeqCst) {
         let start = Instant::now();
@@ -45,7 +50,7 @@ pub fn run() {
                     e = x;
                     next_reading = start; // a new interval applies immediately
                 }
-                Err(f) => eprintln!("Settings unreadable, keeping the previous ones: {f}"),
+                Err(f) => note(&format!("Settings unreadable, keeping the previous ones: {f}")),
             }
         }
 
@@ -60,7 +65,7 @@ pub fn run() {
                 Err(f) => f,
             };
             if message != status.message {
-                eprintln!("{message}");
+                note(&message);
                 status.message = message;
             }
         }
@@ -89,6 +94,18 @@ pub fn run() {
             }
             status.gpu_name = sensors.gpu_name();
             status.sensor_hint = sensors.hint(&status.cpu);
+            // Note changes of the sources once, not every second
+            if e.needs_gpu() && gpu_source.as_ref() != Some(&sensors.gpu_source()) {
+                let s = sensors.gpu_source();
+                note(&if s.is_empty() { "No graphics card readings".to_string() } else { format!("Graphics card: {s}") });
+                gpu_source = Some(s);
+            }
+            if sensor_hint.as_ref() != Some(&status.sensor_hint) {
+                if !status.sensor_hint.is_empty() {
+                    note(&status.sensor_hint);
+                }
+                sensor_hint = Some(status.sensor_hint.clone());
+            }
             status.connected = cooler.is_some();
             status.time = now();
             status.write();
@@ -106,7 +123,7 @@ pub fn run() {
                         last_sent = Instant::now();
                     }
                     Err(f) => {
-                        eprintln!("Connection lost: {f}");
+                        note(&format!("Connection lost: {f}"));
                         status.message = format!("Connection lost: {f}");
                         cooler = None;
                         next_search = Instant::now() + Duration::from_secs(1);
@@ -122,4 +139,5 @@ pub fn run() {
     if let Some(mut k) = cooler {
         let _ = k.show(&vec![[0; 3]; display::COUNT], 0, false);
     }
+    note("RightDisplay stopped");
 }

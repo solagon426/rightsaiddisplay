@@ -458,7 +458,7 @@ impl Settings {
     pub fn read() -> Result<Self, String> {
         let path = settings_file();
         match std::fs::read(&path) {
-            Ok(content) => serde_json::from_slice::<Self>(&content)
+            Ok(content) => serde_json::from_slice::<Self>(without_bom(&content))
                 .map(Self::validated)
                 .map_err(|e| format!("{}: {e}", path.display())),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
@@ -469,6 +469,11 @@ impl Settings {
     pub fn save(&self) -> Result<(), String> {
         store_json(settings_file(), self)
     }
+}
+
+/// Windows Notepad likes to put a byte order mark in front of UTF-8
+fn without_bom(data: &[u8]) -> &[u8] {
+    data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(data)
 }
 
 fn store_json(target: PathBuf, what: &impl Serialize) -> Result<(), String> {
@@ -485,7 +490,7 @@ pub type Profile = BTreeMap<String, Settings>;
 pub fn read_profiles() -> Result<Profile, String> {
     let path = data_dir().join("profiles.json");
     match std::fs::read(&path) {
-        Ok(i) => serde_json::from_slice::<Profile>(&i)
+        Ok(i) => serde_json::from_slice::<Profile>(without_bom(&i))
             .map(|p| p.into_iter().map(|(n, e)| (n, e.validated())).collect())
             .map_err(|e| format!("{}: {e}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Profile::new()),
@@ -558,6 +563,12 @@ fn data_dir() -> PathBuf {
     override_dir().unwrap_or(directory)
 }
 
+/// Log of the service on Windows (Linux uses the journal)
+#[cfg(windows)]
+pub fn log_file() -> PathBuf {
+    data_dir().join("service.log")
+}
+
 pub fn settings_file() -> PathBuf {
     data_dir().join("settings.json")
 }
@@ -580,6 +591,13 @@ pub fn now() -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_file_with_bom() {
+        let json = b"\xEF\xBB\xBF{\"brightness\": 40}";
+        let s = serde_json::from_slice::<Settings>(without_bom(json)).unwrap();
+        assert_eq!(s.brightness, 40);
+    }
 
     #[test]
     fn survives_saving() {

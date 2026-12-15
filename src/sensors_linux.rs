@@ -1,10 +1,10 @@
 //! Linux: everything from /sys and /proc.
 
-use super::{EnergyCounter, LoadCounter, Readings, Rate, Misc};
+use super::{GpuReading, EnergyCounter, LoadCounter, Readings, Rate, Misc};
 use std::path::{Path, PathBuf};
 
 pub const NVML: &str = "libnvidia-ml.so.1";
-pub const SENSOR_HINT: &str = "No CPU temperature sensor found (k10temp or coretemp).";
+const SENSOR_HINT: &str = "No CPU temperature sensor found (k10temp or coretemp).";
 
 fn text(path: impl AsRef<Path>) -> Option<String> {
     std::fs::read_to_string(path).ok().map(|s| s.trim().to_string())
@@ -70,6 +70,11 @@ impl Cpu {
             clock: self.clocks.iter().filter_map(number).max().map(|k| k as f32 / 1000.0),
             load: self.load(),
         }
+    }
+
+    /// Why the temperature is missing
+    pub fn hint(&self) -> &'static str {
+        SENSOR_HINT
     }
 
     fn power(&mut self) -> Option<f32> {
@@ -143,14 +148,37 @@ fn used_percent(path: &str) -> Option<f32> {
     Some(full / (full + s.f_bavail as f32) * 100.0)
 }
 
-pub fn amd_gpu() -> Option<Readings> {
-    let p = hwmon(&["amdgpu"])?;
-    Some(Readings {
-        temperature: number(p.join("temp1_input")).map(|t| t as f32 / 1000.0),
-        power: number(p.join("power1_average"))
-            .or_else(|| number(p.join("power1_input")))
-            .map(|w| w as f32 / 1e6),
-        clock: number(p.join("freq1_input")).map(|h| h as f32 / 1e6),
-        load: number(p.join("device/gpu_busy_percent")).map(|l| l as f32),
-    })
+/// AMD graphics cards through the amdgpu driver
+pub struct Gpu;
+
+impl Gpu {
+    pub fn new() -> Self {
+        Gpu
+    }
+
+    pub fn read(&mut self) -> Option<GpuReading> {
+        let p = hwmon(&["amdgpu"])?;
+        let device = p.join("device");
+        let readings = Readings {
+            temperature: number(p.join("temp1_input")).map(|t| t as f32 / 1000.0),
+            power: number(p.join("power1_average"))
+                .or_else(|| number(p.join("power1_input")))
+                .map(|w| w as f32 / 1e6),
+            clock: number(p.join("freq1_input")).map(|h| h as f32 / 1e6),
+            load: number(device.join("gpu_busy_percent")).map(|l| l as f32),
+        };
+        let memory = number(device.join("mem_info_vram_used"))
+            .zip(number(device.join("mem_info_vram_total")).filter(|t| *t > 0))
+            .map(|(used, total)| used as f32 / total as f32 * 100.0);
+        let fan = number(p.join("pwm1")).map(|f| f as f32 / 255.0 * 100.0);
+        let name = text(device.join("product_name")).filter(|n| !n.is_empty()).unwrap_or_else(|| "AMD Radeon".into());
+        Some(GpuReading { readings, name, memory, fan, source: "amdgpu" })
+    }
+
+    pub fn report(&mut self) -> String {
+        match hwmon(&["amdgpu"]) {
+            Some(p) => format!("amdgpu: {}\n  {:?}\n", p.display(), self.read().map(|r| r.readings)),
+            None => "amdgpu: no AMD graphics card\n".into(),
+        }
+    }
 }

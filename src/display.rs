@@ -241,7 +241,7 @@ fn field_text(w: Metric, places: usize, e: &Settings, s: &Status, time: f64) -> 
         Metric::Empty => String::new(),
         Metric::Time => format!("{:02}{:02}", now.hour, now.minute),
         Metric::Seconds => format!("{:02}", now.second),
-        Metric::Day => now.tag.to_string(),
+        Metric::Day => now.day.to_string(),
         Metric::Month => now.month.to_string(),
         Metric::Text => {
             let t: Vec<char> = e.text.chars().collect();
@@ -660,20 +660,41 @@ pub fn render(layout: &Layout, e: &Settings, s: &Status, animation: &Animation, 
             let p = if e.uniform { layout.whole[i] } else { layout.local[i] };
             let mut f = effect(z, i, l, p, animation.phase[zone], content, e, s);
             if zone == DIGITS {
-                // Digits must stay readable with every pattern
-                use Effect::*;
-                let floor_color = match z.effect {
-                    Comet | Scanner | Sparkle | Rain | Wave => scaled(light(z.color), 0.4),
-                    Fire => [0.45, 0.06, 0.0],
-                    Meter | Duel | History | Cores => [0.22; 3],
-                    _ => [0.0; 3],
-                };
-                f = scaled(at_least(f, floor_color), fade);
+                f = scaled(readable(f, z), fade);
             }
             let bright = e.zones[zone].brightness as f32 / 100.0;
             f.map(|k| (k.clamp(0.0, 1.0) * bright * 255.0).round() as u8)
         })
         .collect()
+}
+
+/// Lowest brightness of a lit digit, so the numbers stay readable with every pattern
+pub const READABLE: f32 = 0.5;
+
+/// Lifts dark digits to `READABLE`, keeping their hue. Effects whose darkness is chosen on
+/// purpose (off, breathing, a solid or painted color) stay as they are.
+fn readable(f: Light, z: &Zone) -> Light {
+    use Effect::*;
+    if matches!(z.effect, Off | Breathe | Heartbeat | Solid | Painted) {
+        return f;
+    }
+    let m = f[0].max(f[1]).max(f[2]);
+    if m >= READABLE {
+        return f;
+    }
+    if m > 0.03 {
+        return scaled(f, READABLE / m);
+    }
+    let peak = |c: Light| c[0].max(c[1]).max(c[2]);
+    let (c1, c2) = (light(z.color), light(z.color2));
+    let base = match z.effect {
+        Comet | Scanner | Sparkle | Rain | Wave | Gradient => if peak(c1) >= peak(c2) { c1 } else { c2 },
+        Fire => [1.0, 0.13, 0.0],
+        _ => [1.0; 3],
+    };
+    // Both colors black: white is the only readable choice
+    let base = if peak(base) < 0.03 { [1.0; 3] } else { base };
+    scaled(base, READABLE / peak(base))
 }
 
 /// Master brightness, taking night mode into account
@@ -779,6 +800,33 @@ mod tests {
                         let time = 1.8e9 + t as f64 * 0.71;
                         animation.advance(&e, &s, time);
                         assert_eq!(render(&layout, &e, &s, &animation, time).len(), COUNT);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn digits_stay_readable() {
+        let layout = Layout::new();
+        let s = status(Readings { temperature: Some(60.0), power: Some(50.0), clock: Some(4000.0), load: Some(3.0) });
+        for (effect, ..) in Effect::LIGHTING.iter().chain(Effect::DRIVEN) {
+            if matches!(effect, Effect::Off | Effect::Breathe | Effect::Heartbeat | Effect::Solid | Effect::Painted) {
+                continue;
+            }
+            let mut e = Settings { pages: vec![Page::Cpu], ..Default::default() };
+            e.zones[DIGITS].effect = *effect;
+            e.zones[DIGITS].color = [0, 0, 0];
+            e.zones[DIGITS].color2 = [0, 0, 0];
+            let content = Content::new(Page::Cpu, false, &e, &s, 0.0);
+            let mut animation = Animation::default();
+            for t in 0..30 {
+                let time = 1.8e9 + t as f64 * 0.37;
+                animation.advance(&e, &s, time);
+                let frame = render(&layout, &e, &s, &animation, time);
+                for (l, f) in layout.chain.iter().zip(&frame) {
+                    if l.part.zone() == DIGITS && content.is_lit(l.part) {
+                        assert!(f.iter().max().unwrap() >= &126, "{effect:?}: {f:?}");
                     }
                 }
             }

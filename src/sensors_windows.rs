@@ -3,6 +3,10 @@
 //! PawnIO (https://pawnio.eu) is a signed kernel driver that only loads signed modules.
 //! The two used here read CPU registers of AMD (Zen and later) and Intel.
 
+#[path = "gpu_windows.rs"]
+mod gpu;
+pub use gpu::Gpu;
+
 use super::{EnergyCounter, LoadCounter, Readings, Rate, Misc};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
@@ -17,8 +21,10 @@ use windows_sys::Win32::System::SystemInformation::*;
 use windows_sys::Win32::System::Threading::*;
 
 pub const NVML: &str = "nvml.dll";
-pub const SENSOR_HINT: &str =
+const HINT_NO_PAWNIO: &str =
     "CPU temperature and power need the PawnIO driver (pawnio.eu) and the installed service.";
+const HINT_NO_SENSOR: &str =
+    "PawnIO is running, but this processor reports no temperature (virtual machine or unsupported model).";
 
 const MODULE_AMD: &[u8] = include_bytes!("../windows/module/AMDFamily17.bin");
 const MODULE_INTEL: &[u8] = include_bytes!("../windows/module/IntelMSR.bin");
@@ -257,8 +263,17 @@ impl Cpu {
         let (unit, state) = if self.amd { (0xC001_0299, 0xC001_029B) } else { (0x606, 0x611) };
         let divisor = 1u64 << (p.msr(unit)? >> 8 & 0x1F);
         let micro = |z: u64| (z as u128 * 1_000_000 / divisor as u128) as u64;
+        // A counter that stays at 0 is not implemented, e.g. in a virtual machine
         let z = p.msr(state)? & 0xFFFF_FFFF;
+        if z == 0 {
+            return None;
+        }
         self.counter.watts(micro(z), micro(1 << 32))
+    }
+
+    /// Why the temperature is missing
+    pub fn hint(&self) -> &'static str {
+        if self.pawn.is_some() { HINT_NO_SENSOR } else { HINT_NO_PAWNIO }
     }
 
     fn load(&mut self) -> Option<f32> {
@@ -359,9 +374,4 @@ fn ssd_temperature() -> Option<f32> {
         let t = d.TemperatureInfo[0].Temperature;
         (d.InfoCount > 0 && (1..150).contains(&t)).then_some(t as f32)
     }
-}
-
-/// Radeon cards do not deliver readings on Windows yet.
-pub fn amd_gpu() -> Option<Readings> {
-    None
 }
