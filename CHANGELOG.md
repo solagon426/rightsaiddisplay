@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- Windows: *Search for updates* in the settings window (Extras › Program). It downloads the package of the latest
+  GitHub release, checks its SHA-256 checksum and installs it after one Windows prompt. Only when you press the
+  button; the settings stay.
+- Windows: a proper uninstaller with an entry under *Installed apps*, also reachable from the settings window.
+  It asks whether to keep the settings and leaves the display dark.
+- The settings window shows the version and links to the releases.
+- New command `rightsaiddisplay off` switches the display dark.
+
 ## 0.4.0
 
 - Renamed to RightSaidDisplay. The installers remove earlier versions (RightDisplay, Kuehlerdisplay) and keep

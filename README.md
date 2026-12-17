@@ -58,9 +58,18 @@ The settings window is in the application menu. The service runs as `rightsaiddi
 3. Quit the vendor software (TRCC) and remove it from autostart, otherwise both fight over the display and
    it flickers. RightSaidDisplay warns you if it finds it running.
 
-The settings window is in the start menu. To remove everything run `install.cmd uninstall`; PawnIO stays because
-other programs may use it. For an unattended installation run `install.ps1 -PawnIO yes` (or `no`) in an
-elevated PowerShell.
+The settings window is in the start menu. For an unattended installation run `install.ps1 -PawnIO yes` (or `no`)
+in an elevated PowerShell.
+
+**Updating:** in the settings window under *Extras › Program › Search for updates*. The window asks GitHub for the
+latest release, shows what changed, downloads the Windows package, checks it against `SHA256SUMS.txt` and runs its
+installer; Windows asks for administrator rights once, and the settings stay. GitHub is only contacted when you
+press the button. You can always download a release yourself and run `install.cmd` again instead.
+
+**Uninstalling:** *Settings › Apps › Installed apps › RightSaidDisplay › Uninstall*, the button under *Extras* in
+the settings window, or `install.cmd uninstall`. It asks whether to delete your settings as well and leaves the
+display dark. PawnIO stays because other programs may use it; it has its own entry under Installed apps. For
+scripts: `uninstall.ps1 -Quiet` (add `-RemoveSettings` to delete them) in `C:\Program Files\RightSaidDisplay`.
 
 **Warnings you may see:** the program is not code-signed, so SmartScreen may ask "Windows protected your PC";
 choose *More info*, then *Run anyway*. Some virus scanners are suspicious of programs that talk to a kernel
@@ -105,7 +114,9 @@ Needs Rust 1.95 or later.
 | `src/window.rs` | Settings window |
 | `src/presets.rs` | Ready-made moods |
 | `src/rivals.rs` | Detects other programs driving the display |
+| `src/update.rs` | Update check and download from the GitHub releases (Windows) |
 | `src/lang.rs` | German translation |
+| `windows/*.ps1` | Installer, updater and uninstaller for Windows |
 
 Settings and profiles live in `/var/lib/rightsaiddisplay` or `%ProgramData%\RightSaidDisplay`. Set
 `RIGHTSAIDDISPLAY_DIR` to use another directory for experiments.

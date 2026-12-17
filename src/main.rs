@@ -11,6 +11,7 @@ mod usb;
 mod presets;
 mod rivals;
 mod sensors;
+mod update;
 
 /// A GUI program on Windows has no console; borrow the one it was started from.
 #[cfg(windows)]
@@ -51,6 +52,17 @@ fn main() {
             println!("{:?}\nCores: {:.0?}\n", f.misc(), f.cores());
             println!("{}", f.gpu_report());
         }
+        // The uninstaller stops the service first, then leaves the display dark this way
+        Some("off") => {
+            let dark = vec![[0; 3]; display::COUNT];
+            match usb::Cooler::open().and_then(|mut k| k.show(&dark, 0, false)) {
+                Ok(()) => println!("The display is dark."),
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("--version") => println!("RightSaidDisplay {}", env!("CARGO_PKG_VERSION")),
         None | Some("--renderer") => {
             let wgpu = std::env::args().nth(2).as_deref() == Some("wgpu");
@@ -71,7 +83,7 @@ fn main() {
             }
         }
         Some(_) => println!(
-            "Usage:\n  rightsaiddisplay           settings window (--renderer wgpu without OpenGL)\n  rightsaiddisplay service   drive the display\n  rightsaiddisplay sensors   print all readings and graphics sources once"
+            "Usage:\n  rightsaiddisplay           settings window (--renderer wgpu without OpenGL)\n  rightsaiddisplay service   drive the display\n  rightsaiddisplay sensors   print all readings and graphics sources once\n  rightsaiddisplay off       switch the display dark (stop the service first)"
         ),
     }
 }

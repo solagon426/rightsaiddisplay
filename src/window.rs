@@ -12,6 +12,7 @@ use crate::settings::{
 };
 use crate::lang::tr;
 use crate::presets;
+use crate::update;
 
 const BACKGROUND: Color32 = Color32::from_rgb(22, 25, 31);
 const CARD: Color32 = Color32::from_rgb(31, 35, 43);
@@ -64,6 +65,11 @@ struct Window {
     profile: Result<Profile, String>,
     profile_name: String,
     confirm_reset: bool,
+    #[cfg(windows)]
+    updater: update::Updater,
+    /// Installed with the installer, so it can update and uninstall itself
+    #[cfg(windows)]
+    installed: bool,
 }
 
 impl Window {
@@ -101,6 +107,10 @@ impl Window {
             profile: read_profiles(),
             profile_name: String::new(),
             confirm_reset: false,
+            #[cfg(windows)]
+            updater: update::Updater::default(),
+            #[cfg(windows)]
+            installed: update::installed(),
         }
     }
 
@@ -225,9 +235,7 @@ impl Window {
             ui.painter().circle_filled(r.center(), 4.5, color);
             ui.add(egui::Label::new(text).wrap());
         });
-        let warn = |ui: &mut Ui, t: &str| {
-            ui.add(egui::Label::new(RichText::new(t).color(WARNING)).wrap());
-        };
+        let warn = warning;
         if let Some(s) = self.status.as_ref().filter(|_| self.service_running()) {
             if !s.rivals.is_empty() {
                 let text = format!("{} {}", tr("Another program drives the display as well, so it flickers. Please quit or uninstall it:"), s.rivals.join(", "));
@@ -518,6 +526,100 @@ impl Window {
                 ui.add(Slider::new(&mut self.e.fps, 5..=30));
             });
         });
+        self.program(ui);
+    }
+
+    fn program(&mut self, ui: &mut Ui) {
+        card(ui, tr("Program"), |ui| {
+            ui.label(format!("RightSaidDisplay {}", update::VERSION));
+            #[cfg(windows)]
+            self.updates(ui);
+            #[cfg(not(windows))]
+            ui.label(RichText::new(tr("New versions are on GitHub:")).color(MUTED));
+            let page = update::releases_page();
+            if ui.link(&page).clicked() {
+                update::open_url(&page);
+            }
+            ui.label(RichText::new(tr("Use at your own risk.")).color(MUTED));
+        });
+        #[cfg(windows)]
+        if self.installed {
+            card(ui, tr("Uninstall"), |ui| {
+                let text = tr("Removes the program, the service and the start menu entry. You decide whether your settings stay.");
+                ui.add(egui::Label::new(RichText::new(text).color(MUTED)).wrap());
+                if ui.button(tr("Uninstall …")).clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.updater.uninstall(move || ctx.request_repaint());
+                }
+                if let Some(p) = self.updater.uninstall_problem() {
+                    warning(ui, &problem_text(&p));
+                }
+            });
+        }
+    }
+
+    #[cfg(windows)]
+    fn updates(&mut self, ui: &mut Ui) {
+        use update::State;
+        let state = self.updater.state();
+        let wake = {
+            let ctx = ui.ctx().clone();
+            move || ctx.request_repaint()
+        };
+        ui.horizontal(|ui| {
+            if ui.add_enabled(!state.busy(), Button::new(tr("Search for updates"))).clicked() {
+                self.updater.check(wake.clone());
+            }
+            if state == State::Checking {
+                ui.spinner();
+                ui.label(tr("Searching …"));
+            }
+        });
+        match &state {
+            State::Idle | State::Checking => {}
+            State::Current => {
+                ui.label(RichText::new(tr("You have the latest version.")).color(ACCENT));
+            }
+            State::Available(release, problem) => {
+                ui.label(RichText::new(format!("{} {}", tr("New version:"), release.version)).color(ACCENT).strong());
+                if !release.notes.is_empty() {
+                    egui::Frame::new().fill(BACKGROUND).corner_radius(6).inner_margin(8).show(ui, |ui| {
+                        egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add(egui::Label::new(RichText::new(&release.notes).color(MUTED)).wrap());
+                        });
+                    });
+                }
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Update now")).clicked() {
+                        self.updater.install(release.clone(), wake.clone());
+                    }
+                    if ui.button(tr("Release page")).clicked() {
+                        update::open_url(&release.page);
+                    }
+                });
+                if !self.installed {
+                    warning(ui, tr("Updating only works with the installed program. Please download the new version from GitHub."));
+                } else if let Some(p) = problem {
+                    warning(ui, &problem_text(p));
+                }
+            }
+            State::Downloading { done, total } => {
+                let mb = |b: u64| b as f32 / 1_000_000.0;
+                let share = if *total > 0 { (*done as f32 / *total as f32).min(1.0) } else { 0.0 };
+                let text = format!("{} {:.1} / {:.1} MB", tr("Downloading …"), mb(*done), mb(*total));
+                ui.add(egui::ProgressBar::new(share).text(text));
+            }
+            State::Confirming => {
+                ui.label(tr("Please confirm the Windows prompt."));
+            }
+            State::Launched => {
+                ui.label(tr("The update is being installed. The window opens again afterwards."));
+            }
+            State::Failed(p) => warning(ui, &problem_text(p)),
+        }
+        let hint = tr("Updates come straight from GitHub. Windows asks for administrator rights once. You can also download every version yourself:");
+        ui.add(egui::Label::new(RichText::new(hint).color(MUTED)).wrap());
     }
 
     fn profiles_page(&mut self, ui: &mut Ui) {
@@ -685,6 +787,15 @@ fn hue_of(f: Color) -> f32 {
     (h / 6.0).rem_euclid(1.0)
 }
 
+fn warning(ui: &mut Ui, text: &str) {
+    ui.add(egui::Label::new(RichText::new(text).color(WARNING)).wrap());
+}
+
+#[cfg(windows)]
+fn problem_text(p: &update::Problem) -> String {
+    if p.detail.is_empty() { tr(p.text).to_string() } else { format!("{} ({})", tr(p.text), p.detail) }
+}
+
 fn card(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
         .fill(CARD)
@@ -770,6 +881,12 @@ impl eframe::App for Window {
                 self.tab = [Tab::Light, Tab::Display, Tab::Extras, Tab::Profile][r.parse::<usize>().unwrap()];
             }
             screenshot(ui.ctx());
+        }
+
+        // The installer replaces the program file and opens the window again
+        #[cfg(windows)]
+        if self.updater.state() == update::State::Launched {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
         // Save immediately, the service picks up changes by itself.

@@ -56,8 +56,13 @@ with tarfile.open(target / tar_name, "w:gz") as t:
     t.add(linux, "RightSaidDisplay/THIRD-PARTY-LICENSES.txt")
 with zipfile.ZipFile(target / zip_name, "w", zipfile.ZIP_DEFLATED) as z:
     for f in ["target/x86_64-pc-windows-gnu/release/rightsaiddisplay.exe", "windows/install.cmd",
-              "windows/install.ps1", "README.md", "LICENSE"]:
+              "windows/update.ps1", "windows/uninstall.ps1", "README.md", "LICENSE"]:
         z.write(f, "RightSaidDisplay/" + pathlib.Path(f).name)
+    # The installer writes the version into the entry under "Installed apps"
+    installer = pathlib.Path("windows/install.ps1").read_bytes()
+    marker = b'$version = "dev"'
+    assert installer.count(marker) == 1, "version line missing in install.ps1"
+    z.writestr("RightSaidDisplay/install.ps1", installer.replace(marker, f'$version = "{version}"'.encode()))
     z.write("windows/module/README.md", "RightSaidDisplay/PawnIO-modules/README.md")
     z.write("windows/module/COPYING", "RightSaidDisplay/PawnIO-modules/COPYING")
     z.write(windows, "RightSaidDisplay/THIRD-PARTY-LICENSES.txt")

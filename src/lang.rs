@@ -51,6 +51,36 @@ const TABLE: &[(&str, &str)] = &[
     ("Brighter than the original software. The total current stays limited, so this mostly affects saturated colors and hardly white.", "Heller als mit der Originalsoftware. Der Gesamtstrom bleibt begrenzt, darum wirkt das vor allem bei kräftigen Farben, bei Weiß kaum."),
     ("0 = show every reading at once, higher = calmer", "0 = jede Messung sofort zeigen, höher = träger"),
     (":00", " Uhr"),
+    ("Program", "Programm"),
+    ("New versions are on GitHub:", "Neue Versionen gibt es auf GitHub:"),
+    ("Use at your own risk.", "Nutzung auf eigene Gefahr."),
+    ("Uninstall", "Deinstallieren"),
+    ("Uninstall …", "Deinstallieren …"),
+    ("Removes the program, the service and the start menu entry. You decide whether your settings stay.", "Entfernt Programm, Dienst und Startmenü-Eintrag. Ob deine Einstellungen bleiben, entscheidest du dabei."),
+    ("Search for updates", "Nach Updates suchen"),
+    ("Searching …", "Suche läuft …"),
+    ("You have the latest version.", "Du hast die neueste Version."),
+    ("New version:", "Neue Version:"),
+    ("Update now", "Jetzt aktualisieren"),
+    ("Release page", "Release-Seite"),
+    ("Downloading …", "Wird geladen …"),
+    ("Please confirm the Windows prompt.", "Bitte die Abfrage von Windows bestätigen."),
+    ("The update is being installed. The window opens again afterwards.", "Das Update wird installiert. Danach öffnet sich das Fenster wieder."),
+    ("Updates come straight from GitHub. Windows asks for administrator rights once. You can also download every version yourself:", "Updates kommen direkt von GitHub. Windows fragt dabei einmal nach Administratorrechten. Du kannst jede Version auch selbst herunterladen:"),
+    ("Updating only works with the installed program. Please download the new version from GitHub.", "Aktualisieren geht nur beim installierten Programm. Bitte die neue Version von GitHub herunterladen."),
+    ("Only the installed program can be uninstalled from here.", "Nur das installierte Programm lässt sich von hier aus entfernen."),
+    ("No connection to GitHub. Is the computer online?", "Keine Verbindung zu GitHub. Ist der Rechner online?"),
+    ("GitHub answered with an error.", "GitHub hat mit einem Fehler geantwortet."),
+    ("GitHub limits the number of queries. Please try again in an hour.", "GitHub begrenzt die Zahl der Abfragen. Bitte in einer Stunde noch einmal versuchen."),
+    ("No release found.", "Kein Release gefunden."),
+    ("The answer from GitHub is not readable.", "Die Antwort von GitHub ist nicht lesbar."),
+    ("The release has no Windows package.", "Der Release enthält kein Windows-Paket."),
+    ("The release has no checksums.", "Der Release enthält keine Prüfsummen."),
+    ("The download is too large.", "Der Download ist zu groß."),
+    ("The download is damaged (checksum does not match). Please try again.", "Der Download ist beschädigt (Prüfsumme passt nicht). Bitte noch einmal versuchen."),
+    ("The package cannot be saved.", "Das Paket lässt sich nicht speichern."),
+    ("Cancelled at the Windows prompt.", "An der Abfrage von Windows abgebrochen."),
+    ("Windows could not start the installer.", "Windows konnte den Installer nicht starten."),
     ("A bar that grows with a reading", "Balken, der mit einem Messwert wächst"),
     ("A colorful mix", "Bunt durcheinander"),
     ("A spot of light moving back and forth", "Lichtpunkt läuft hin und her"),
@@ -233,10 +263,12 @@ mod tests {
 
     #[test]
     fn every_text_is_translated() {
-        let source = include_str!("window.rs");
-        for part in source.split("tr(\"").skip(1) {
-            let text = part.split('"').next().unwrap();
-            assert!(german(text).is_some() || SAME.contains(&text), "missing: {text}");
+        let sources = [(include_str!("window.rs"), "tr(\""), (include_str!("update.rs"), "problem(\"")];
+        for (source, call) in sources {
+            for part in source.split(call).skip(1) {
+                let text = part.split('"').next().unwrap();
+                assert!(german(text).is_some() || SAME.contains(&text), "missing: {text}");
+            }
         }
         use crate::settings::{Direction, Effect, Metric, Page, ZONES};
         let names = Effect::LIGHTING.iter().chain(Effect::DRIVEN).flat_map(|e| [e.1, e.2]);

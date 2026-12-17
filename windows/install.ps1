@@ -1,4 +1,5 @@
 ﻿# Installs, updates or removes RightSaidDisplay on Windows.
+# The settings window updates through update.ps1, which runs this script of the new version.
 param(
     [ValidateSet("install", "uninstall")][string]$Action = "install",
     # Without asking: "yes" installs the PawnIO driver if it is missing, "no" leaves it out
@@ -12,6 +13,12 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     exit
 }
 
+if ($Action -eq "uninstall") {
+    & (Join-Path $PSScriptRoot "uninstall.ps1")
+    exit $LASTEXITCODE
+}
+
+$version = "dev" # package.sh writes the version in here
 $programDir = Join-Path $env:ProgramFiles "RightSaidDisplay"
 $dataDir = Join-Path $env:ProgramData "RightSaidDisplay"
 $link = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\RightSaidDisplay.lnk"
@@ -41,7 +48,7 @@ foreach ($o in $earlier) {
     Get-Process $o.Process -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Milliseconds 500
     # RightDisplay used the same settings format, so keep them
-    if ($Action -eq "install" -and $o.KeepSettings) {
+    if ($o.KeepSettings) {
         New-Item -ItemType Directory -Force $dataDir | Out-Null
         foreach ($f in "settings.json", "profiles.json") {
             $from = Join-Path $oldData $f
@@ -55,17 +62,12 @@ foreach ($o in $earlier) {
     Write-Host "Removed the earlier version $($o.Name)."
 }
 
-if ($Action -eq "uninstall") {
-    Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
-    foreach ($target in $link, $programDir, $dataDir) {
-        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-    }
-    Write-Host "RightSaidDisplay has been removed. PawnIO stays because other programs may use it."
-    exit
-}
-
 New-Item -ItemType Directory -Force $programDir, $dataDir | Out-Null
 Copy-Item (Join-Path $PSScriptRoot "rightsaiddisplay.exe") $exe -Force
+# The settings window starts these two for updating and uninstalling
+foreach ($f in "update.ps1", "uninstall.ps1") {
+    Copy-Item (Join-Path $PSScriptRoot $f) (Join-Path $programDir $f) -Force
+}
 # The window runs without admin rights and must be able to save here (S-1-5-32-545 = Users)
 icacls $dataDir /grant "*S-1-5-32-545:(OI)(CI)M" | Out-Null
 
@@ -80,6 +82,30 @@ Register-ScheduledTask -TaskName $task -Action $a -Trigger $t -Principal $p -Set
 $w = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
 $w.TargetPath = $exe
 $w.Save()
+
+# Entry under "Installed apps", with the uninstaller
+$entry = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RightSaidDisplay"
+$uninstall = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $programDir 'uninstall.ps1')`""
+$size = (Get-ChildItem -LiteralPath $programDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+New-Item -Path $entry -Force | Out-Null
+$texts = @{
+    DisplayName = "RightSaidDisplay"
+    DisplayVersion = $version
+    Publisher = "solagon426"
+    DisplayIcon = $exe
+    InstallLocation = $programDir
+    URLInfoAbout = "https://github.com/solagon426/rightsaiddisplay"
+    HelpLink = "https://github.com/solagon426/rightsaiddisplay/issues"
+    UninstallString = $uninstall
+    QuietUninstallString = "$uninstall -Quiet"
+}
+foreach ($t in $texts.GetEnumerator()) {
+    New-ItemProperty -Path $entry -Name $t.Key -Value $t.Value -PropertyType String -Force | Out-Null
+}
+$numbers = @{ NoModify = 1; NoRepair = 1; EstimatedSize = [int]($size / 1KB) }
+foreach ($n in $numbers.GetEnumerator()) {
+    New-ItemProperty -Path $entry -Name $n.Key -Value $n.Value -PropertyType DWord -Force | Out-Null
+}
 
 function Install-PawnIO {
     # A fixed release, checked against the hash from its winget manifest
@@ -121,5 +147,6 @@ if (-not (Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\P
 Start-ScheduledTask -TaskName $task
 Write-Host ""
 Write-Host "Done. You find the settings in the start menu: RightSaidDisplay."
+Write-Host "Updates: settings window, Extras, Program. Uninstall: Settings, Apps, Installed apps."
 Write-Host "Log of the service: $(Join-Path $dataDir 'service.log')"
 Write-Host "Please quit the Thermalright software (TRCC), otherwise both will fight over the display."
