@@ -47,6 +47,14 @@ pub struct Misc {
     pub net_up: Option<f32>,
 }
 
+/// Whether an entry of the AMD Display Library is an AMD card. Its vendor field is unreliable
+/// on Windows (e.g. 1002 in decimal instead of 0x1002), the device id is correct.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_amd_adapter(vendor: i32, udid: &str, pnp: &str) -> bool {
+    let named = |id: &str| id.to_ascii_uppercase().contains("VEN_1002");
+    vendor == 0x1002 || vendor == 1002 || named(udid) || named(pnp)
+}
+
 /// Growth per second of a running counter
 #[derive(Default)]
 struct Rate {
@@ -243,6 +251,15 @@ mod system;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn amd_adapters() {
+        assert!(is_amd_adapter(0x1002, "", ""));
+        assert!(is_amd_adapter(1002, "", ""));
+        assert!(is_amd_adapter(0, "PCI_VEN_1002&DEV_7590&SUBSYS_0_1A", ""));
+        assert!(is_amd_adapter(0, "", r"pci\ven_1002&dev_7590"));
+        assert!(!is_amd_adapter(0x10DE, "PCI_VEN_10DE&DEV_2504", ""));
+    }
 
     #[test]
     fn counter() {

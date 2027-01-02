@@ -11,7 +11,7 @@ Windows. This is the only public repository; everything in it is in English, lic
 
 ## Status
 
-Released: v0.4.0 and v0.5.0 (update button, uninstaller). There is no macOS version.
+Released: v0.4.0, v0.5.0 (update button, uninstaller) and v0.5.1 (AMD Radeon readings on Windows). There is no macOS version.
 
 ## Documents
 

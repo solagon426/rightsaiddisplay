@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- Windows: AMD Radeon cards were not recognized in the AMD Display Library, because its vendor field is unreliable.
+  The program fell back to the Windows graphics kernel, which reports no power, fan or memory use. Cards are now
+  recognized by their device id.
+- `rightsaiddisplay sensors` lists every sensor the Radeon driver reports.
+
 ## 0.5.0
 
 - Windows: *Search for updates* in the settings window (Extras › Program). It downloads the package of the latest

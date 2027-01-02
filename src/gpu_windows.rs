@@ -16,7 +16,7 @@ use windows_sys::Win32::Foundation::{HMODULE, LUID};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::System::Memory::{GetProcessHeap, HEAP_ZERO_MEMORY, HeapAlloc};
 
-use super::super::{GpuReading, Readings};
+use super::super::{GpuReading, Readings, is_amd_adapter};
 use super::wide;
 
 /// Retry a source that failed after this long, e.g. after a driver update
@@ -60,13 +60,27 @@ impl Gpu {
         }
         if let Some(a) = &self.adl {
             match a.read() {
-                Some(r) => return Some(r),
+                // Fill in from Windows what ADL does not deliver
+                Some(mut r) => {
+                    if (r.readings.temperature.is_none() || r.readings.clock.is_none() || r.readings.load.is_none())
+                        && let Some(w) = self.windows()
+                    {
+                        r.readings.temperature = r.readings.temperature.or(w.readings.temperature);
+                        r.readings.clock = r.readings.clock.or(w.readings.clock);
+                        r.readings.load = r.readings.load.or(w.readings.load);
+                    }
+                    return Some(r);
+                }
                 None => {
                     self.adl_error = "ADL stopped delivering readings".into();
                     self.adl = None;
                 }
             }
         }
+        self.windows()
+    }
+
+    fn windows(&mut self) -> Option<GpuReading> {
         if self.kmt.is_none() && due(&mut self.kmt_attempt) {
             match Kmt::open(&mut String::new()) {
                 Ok(k) => self.kmt = Some(k),
@@ -111,7 +125,6 @@ impl Gpu {
 // ---------------------------------------------------------------------------------------------
 // AMD Display Library
 
-const ADL_VENDOR: i32 = 0x1002;
 const ADL_DISCRETE: i32 = 1;
 const PMLOG_MAX: usize = 256;
 const CLK_GFX: usize = 1;
@@ -249,7 +262,11 @@ impl Adl {
         let mut best: Option<((bool, bool, i64), usize)> = None;
         let mut seen = Vec::new();
         for (i, a) in list.iter().enumerate() {
-            if a.vendor != ADL_VENDOR || seen.contains(&(a.bus, a.device, a.function)) {
+            if seen.contains(&(a.bus, a.device, a.function)) {
+                continue;
+            }
+            if !is_amd_adapter(a.vendor, &text(&a.udid), &text(&a.pnp)) {
+                let _ = writeln!(report, "  #{} {}: vendor {:#x}, id {:?}, not AMD", a.index, text(&a.name), a.vendor, text(&a.udid));
                 continue;
             }
             seen.push((a.bus, a.device, a.function));
@@ -294,6 +311,8 @@ impl Adl {
                     v(ASIC_POWER),
                     v(FAN_PERCENT)
                 );
+                let all: Vec<String> = s.iter().enumerate().filter(|(_, x)| x.supported != 0).map(|(k, x)| format!("{k}={}", x.value)).collect();
+                let _ = writeln!(report, "     all sensors: {}", all.join(" "));
             }
             let rank = (has, discrete, mem);
             if best.as_ref().is_none_or(|b| rank > b.0) {
